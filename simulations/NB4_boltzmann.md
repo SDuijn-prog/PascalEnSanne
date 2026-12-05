@@ -78,6 +78,7 @@ def particle_collision(p1: ParticleClass, p2: ParticleClass):
     p2.v += 2 * m1 / (m1 + m2) * dot_product / distance_squared * delta_r
 ```
 
+
 En we laten de deeltjes met de wanden botsen, zodat er sprake is van een druk en een temperatuur in een gesloten volume.
 
 ```python tags=["NB4_init_3"]
@@ -166,6 +167,11 @@ def create_uniform_particles(particles):
     """ Leegmaken en opnieuw aanmaken van deeltjes met uniforme snelheid in lijst """
     particles.clear()
     ### YOUR CODE HERE ###
+    for i in range(N):
+        vx = 0
+        vy = np.random.choice([-V_0, V_0])        
+        pos = np.random.uniform(-BOX_SIZE_0/2 + RADIUS, BOX_SIZE_0/2 - RADIUS, 2)
+        particles.append(ParticleClass(m=1.0, v=[vx, vy], r=pos, R=RADIUS))
 ```
 
 
@@ -175,11 +181,30 @@ Creëer `N` deeltjes met deze functie en plot hiervan de kinetische energie in d
 ```
 
 ```python tags=["NB4_numsteps"]
-# Jouw antwoord
-
+# Jouw antwoord = 0
+kin_energie_los = 0
+Ekinx_array = np.zeros([0])
+Ekiny_array = np.zeros([0])
+create_uniform_particles(particles)
+num_steps = int((2*BOX_SIZE_0)/(V_0*DT))+1
+for i in range(num_steps):
+    take_time_step(particles)
+    Ekinx = 0
+    Ekiny = 0
+    for p in particles:
+        Ekinx += 0.5 * p.m * p.v[0]**2
+        Ekiny += 0.5 * p.m * p.v[1]**2
+    Ekinx_array = np.append(Ekinx_array,Ekinx)
+    Ekiny_array = np.append(Ekiny_array, Ekiny)
 #def calculate_num_steps():
-#    return ...
+tijd_array = np.linspace(0, num_steps * DT, num_steps)#    return ...
 
+plt.figure()
+plt.plot(tijd_array,Ekiny_array)
+plt.plot(tijd_array,Ekinx_array)
+plt.xlabel("Tijdstap")
+plt.ylabel("Kin Energie")
+plt.show()
 ### YOUR CODE HERE ###
 ```
 
@@ -223,7 +248,7 @@ Door de simulatie een aantal keer te draaien zie je dat de verdeling al een stuk
 
 ```python tags=["NB4_init"]
 particles = []
-num_bins = 10
+num_bins = 20
 tot_counts = np.zeros(num_bins, dtype=float)
 
 plt.figure()
@@ -354,10 +379,6 @@ particles = []
 num_bins = 20
 tot_counts = np.zeros(num_bins, dtype=float)
 
-plt.figure()
-plt.xlabel('Speed')
-plt.ylabel('Count')
-
 create_uniform_particles(particles)
 
 for i in range(5000):
@@ -370,6 +391,27 @@ for i in range(5000):
 norm_counts = tot_counts / 20
 
 def maxwell2d(v,a):
+    return a*v*np.exp((-a*(v**2))/(2))
+bin_centers = (bins[:-1] + bins[1:]) / 2
+val,cov = curve_fit(maxwell2d,bin_centers,norm_counts)
+a = val[0]
+
+bin_x_as = np.linspace(min(bin_centers),max(bin_centers),100)
+maxwellfit = maxwell2d(bin_x_as,*val)
+
+plt.figure()
+plt.xlabel('Speed')
+plt.ylabel('Count')
+plt.stairs(norm_counts, bins, fill='True')
+plt.plot(bin_x_as,maxwellfit)
+plt.show()
+
+k = 1.38e-23
+m = particles[0].m
+
+T = m/(a*k)
+
+print(f"De temperatuur (T) = {T:.2e}")
 ### YOUR CODE HERE ###
 ```
 
