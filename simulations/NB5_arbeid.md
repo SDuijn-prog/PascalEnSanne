@@ -59,6 +59,21 @@ V_PISTON_0 = -0.1 * V_0      # Startsnelheid van zuiger
 Zoals altijd laden we de klasse voor de gasmoleculen en de functies voor hun onderlinge interactie:
 
 ```python
+import numpy as np
+import matplotlib.pyplot as plt
+from matplotlib.animation import FuncAnimation
+from scipy.optimize import curve_fit
+
+BOX_SIZE_0 = 10              # Hoogte en lengte startvolume in nm
+N = 40                       # Aantal deeltjes
+V_0 = 0.4                    # Startsnelheid van deeltjes in nm per ps
+RADIUS = 0.3                 # Straal van moleculen in nm
+DT = 0.1 * RADIUS / V_0      # Tijdstap in ps (kort om geen botsing te missen)
+V_PISTON_0 = -0.1 * V_0      # Startsnelheid van zuiger 
+# (negatief betekent zowel links als rechts naar binnen gericht)
+```
+
+```python
 class ParticleClass:
     def __init__(self, m, v, r, R):
         """ maakt een deeltje (constructor) """
@@ -163,8 +178,18 @@ def create_particles(particles):
     
 def temperature(particles) -> float:
     # De oplossing van je vorige werkblad
-    ### YOUR CODE HERE ###
-    return 0.0
+    f = 2
+    k = 1.38e-23
+    temp = 0.0 
+    for p in particles:
+        m = p.m
+        v = p.v
+        vtot = np.dot(p.v,p.v)
+        templos = (m*vtot)/(f*k)
+        temp += templos
+    temp = temp / len(particles)
+    return temp
+
         
 def handle_collisions(particles):
     """ alle onderlinge botsingen afhandelen voor deeltjes in lijst """
@@ -311,9 +336,19 @@ def left_right_collision(particle: ParticleClass):
     if particle.r[0] > box_length/2 - particle.R:
         # bereken de waarde voor de positie van het deeltje, de snelheid van het deeltje en de verandering van de totale stoot (impulse_outward) voor de rechter wand
         ### YOUR CODE HERE ###
+        particle.r[0] = np.sign(particle.r[0]) * (box_length/2 - particle.R)
+        impulse_outward += abs(particle.momentum[0]) * 2 - particle.m * 2*v_piston
+        particle.v[0] *= -1 
+        particle.v[0] += v_piston * 2
+
     elif particle.r[0] < -box_length/2 + particle.R:
         # bereken de waarde voor de positie van het deeltje, de snelheid van het deeltje en de verandering van de totale stoot (impulse_outward) voor de linker wand
         ### YOUR CODE HERE ###
+        particle.r[0] = np.sign(particle.r[0]) * (box_length/2 - particle.R)
+        impulse_outward += abs(particle.momentum[0]) * 2 - particle.m * 2*v_piston
+        particle.v[0] *= -1
+        particle.v[0] -= v_piston * 2
+
 ```
 
 Nu moeten we de simulatie opnieuw uitvoeren, om te controleren of de functie die je zojuist hebt opgesteld ook klopt:
@@ -342,14 +377,23 @@ for i in range(num_steps):
     temperatures[i] = temperature(particles)
 
 plt.figure()
-plt.xlabel('Volume')
-plt.ylabel('Temperature')
+plt.xlabel('Volume (m^2)')
+plt.ylabel('Temperature (K)')
 
 temperatures = np.asarray(temperatures)
 
+
+mSI = 4.81e-26
+vSI = 410
+tSI = 7.3e-14
+LSI = 10e-9
+tempSI = mSI * vSI**2
+
+volumesSI = volumes * (LSI **2)
+temperatureSI = temperatures * tempSI
 ### YOUR CODE HERE ###
 
-plt.plot(volumes, temperatures, '-r')
+plt.plot(volumesSI, temperatureSI, '-r')
 
 plt.show()
 ```
@@ -380,8 +424,19 @@ for i in range(num_steps):
     take_time_step(particles)
     # RUIMTE VOOR UITWERKING
     ### YOUR CODE HERE ###
-
+    volumes[i] = box_length * box_height
+    pressures[i] = pressure
+    
 # PLOT GRAFIEK
+
+plt.figure()
+plt.xlabel('Volume')
+plt.ylabel('Pressure')
+
+pressures = np.asarray(pressures)
+plt.plot(volumes, pressures, '-r')
+
+plt.show()
 ```
 
 Als je simulatie klopt heeft deze grafiek de vorm van een machtsfunctie met een negatieve exponent. 
@@ -394,11 +449,7 @@ _hint: dit is een experiment waarbij de wanden bewegen en de arbeid dus verander
 ```
 
 ```{solution} ex-arbeid-05
-Jouw antwoord hier...
-
-### YOUR CODE HERE ###
-
-```
+```Omdat er geen warmtecontact met de omgeving is, wordt alle arbeid omgezet in inwendige energie en is dU gelijk aan -pdV. Als je de formule NkT/V integreert, verandert V^-1 naar V^-2. Ofwel de exponent is -2```
 
 Zoals al stond vermeld, zie je dat er een structureel verschil zit tussen de waarde die je verwacht en de waarde die je uit de fit krijgt. Dat komt doordat het model dat we hier hebben gebouwd niet voldoet aan de eisen voor een ideaal gas. Zoek op welke eisen er bij een ideaal gas horen en beantwoordt de volgende vraag:
 
@@ -408,8 +459,7 @@ Wat is de eis voor een ideaal gas waar onze simulatie niet aan voldoet? Wat zou 
 ```
 
 ```{solution} ex-arbeid-07
-Jouw antwoord hier...
-
+De V wordt steeds kleiner en kleiner. Een ideaal gas is een gas waar de volume tussen de deeltjes zo groot is dat ze elkaar niet beïnvloeden, maar aangezien in de simulatie de volume steeds kleiner wordt, gaan de deeltjes welzeker met elkaar botsen. De makkelijkste aanpassing zou kunnen zijn dat je de begin volume van de omgeving een stuk groter maakt.
 ### YOUR CODE HERE ###
 ```
 
@@ -454,14 +504,26 @@ def left_right_collision(particle: ParticleClass):
     """ verzorgen van botsingen met wand links en rechts, die als zuiger kunnen bewegen """
     global box_length, v_piston, impulse_outward, work
     if particle.r[0] > box_length/2 - particle.R:
-        # kopieer de correcte code voor de positie van het deeltje, de snelheid van het deeltje, en de stoot als gevolg van de botsing met de rechter wand uit opgave 'wandbotsing'
-        # voeg nu ook de arbeid toe
+        # bereken de waarde voor de positie van het deeltje, de snelheid van het deeltje en de verandering van de totale stoot (impulse_outward) voor de rechter wand
         ### YOUR CODE HERE ###
-    elif particle.r[0] - particle.R < -box_length / 2:
-        # kopieer de correcte code voor de positie van het deeltje, de snelheid van het deeltje, en de stoot als gevolg van de botsing met de linker wand uit opgave 'wandbotsing'
-        # voeg nu ook de arbeid toe
-        ### YOUR CODE HERE ###
+        oud_impulse = impulse_outward
+        particle.r[0] = np.sign(particle.r[0]) * (box_length/2 - particle.R)
+        impulse_outward += abs(particle.momentum[0]) * 2 - particle.m * 2*v_piston
+        particle.v[0] *= -1 
+        particle.v[0] += v_piston * 2
+        deltaimpulse = impulse_outward - oud_impulse
+        work += v_piston * deltaimpulse
 
+    elif particle.r[0] < -box_length/2 + particle.R:
+        # bereken de waarde voor de positie van het deeltje, de snelheid van het deeltje en de verandering van de totale stoot (impulse_outward) voor de linker wand
+        ### YOUR CODE HERE ###
+        oud_impulse = impulse_outward
+        particle.r[0] = np.sign(particle.r[0]) * (box_length/2 - particle.R)
+        impulse_outward += abs(particle.momentum[0]) * 2 - particle.m * 2*v_piston
+        particle.v[0] *= -1
+        particle.v[0] -= v_piston * 2
+        deltaimpulse = impulse_outward - oud_impulse
+        work += v_piston * deltaimpulse
 ```
 
 ## Reversibiliteit
@@ -481,13 +543,49 @@ pressure = 0.0
 work = 0.0
 box_length = BOX_SIZE_0         # zetten zuiger terug
 v_piston = V_PISTON_0
+num_steps = 1000
+volumes1 = np.zeros(num_steps, dtype=float)
+temperatures1 = np.zeros(num_steps, dtype=float)
+work1 = np.zeros(num_steps, dtype=float)
+
+
 create_particles(particles)     # resetten deeltjes 
 
 # geef hier de code voor de grafiek tijdens de 1000 tijdsstapjes waarin het volume wordt verkleind.
 ### YOUR CODE HERE ###
+
+for i in range(num_steps):
+    take_time_step(particles)
+    # RUIMTE VOOR UITWERKING
+    ### YOUR CODE HERE ###
+    volumes1[i] = box_length * box_height
+    temperatures1[i] = temperature(particles)
+    work1[i] = work
+
 v_piston = -V_PISTON_0 # zuiger richting wordt omgedraaid
 # geef hier de code voor de grafiek tijdens de 1000 tijdsstapjes waarin het volume wordt vergroot tot de beginpositie.
+volumes2 = np.zeros(num_steps, dtype=float)
+temperatures2 = np.zeros(num_steps, dtype=float)
+work2 = np.zeros(num_steps, dtype=float)
+
+for i in range(num_steps):
+    take_time_step(particles)
+    # RUIMTE VOOR UITWERKING
+    ### YOUR CODE HERE ###
+    volumes2[i] = box_length * box_height
+    temperatures2[i] = temperature(particles)
+    work2[i] = work
+
+
 # Plot vervolgens de twee grafieken samen in een assenstelsel en geef ze een verschillende kleur.
+plt.figure()
+plt.plot(work1,temperatures1,label="Compressie")
+plt.plot(work2,temperatures2,label="Decompressie")
+plt.xlabel("Arbeid")
+plt.ylabel("Temperatuur")
+plt.legend()
+plt.show()
+
 ### YOUR CODE HERE ###
 ```
 
@@ -504,8 +602,61 @@ pressure = 0.0
 work = 0.0
 box_length = BOX_SIZE_0         # zetten zuiger terug
 v_piston = 5 * V_PISTON_0
-create_particles(particles)     # resetten deeltjes
+num_steps = 400
+volumes1 = np.zeros(num_steps, dtype=float)
+temperatures1 = np.zeros(num_steps, dtype=float)
+work1 = np.zeros(num_steps, dtype=float)
 
+mSI = 4.81e-26
+vSI = 410
+tSI = 7.3e-14
+LSI = 10e-9
+tempSI = mSI * vSI**2
+workSI = vSI**2 * mSI
+
+
+create_particles(particles)     # resetten deeltjes 
+
+# geef hier de code voor de grafiek tijdens de 1000 tijdsstapjes waarin het volume wordt verkleind.
+### YOUR CODE HERE ###
+
+for i in range(num_steps):
+    take_time_step(particles)
+    # RUIMTE VOOR UITWERKING
+    ### YOUR CODE HERE ###
+    volumes1[i] = box_length * box_height
+    temperatures1[i] = temperature(particles)
+    work1[i] = work
+
+v_piston = -V_PISTON_0 # zuiger richting wordt omgedraaid
+# geef hier de code voor de grafiek tijdens de 1000 tijdsstapjes waarin het volume wordt vergroot tot de beginpositie.
+volumes2 = np.zeros(num_steps, dtype=float)
+temperatures2 = np.zeros(num_steps, dtype=float)
+work2 = np.zeros(num_steps, dtype=float)
+
+for i in range(num_steps):
+    take_time_step(particles)
+    # RUIMTE VOOR UITWERKING
+    ### YOUR CODE HERE ###
+    volumes2[i] = box_length * box_height
+    temperatures2[i] = temperature(particles)
+    work2[i] = work
+
+temperatures1SI = temperatures1 * tempSI
+temperatures2SI = temperatures2 * tempSI
+work1SI = work1 * workSI 
+work2SI = work2 * workSI 
+
+# Plot vervolgens de twee grafieken samen in een assenstelsel en geef ze een verschillende kleur.
+plt.figure()
+plt.plot(work1SI,temperatures1SI,label="Compressie")
+plt.plot(work2SI,temperatures2SI,label="Decompressie")
+plt.xlabel("Arbeid (Nm)")
+plt.ylabel("Temperatuur (K)")
+plt.legend()
+plt.show()
+
+### YOUR CODE HERE ###
 ### YOUR CODE HERE ###
 ```
 
